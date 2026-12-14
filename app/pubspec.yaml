@@ -1,0 +1,31 @@
+name: pha_flutter_app
+description: Personal Health Agent (PHA) static Flutter UI prototype modeled after Ant Afu.
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.10.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  a2ui_core: ^0.9.0
+  a2ui_flutter: ^0.5.0
+  web: ^1.1.2
+  flutter_riverpod: ^3.5.0
+  freezed_annotation: ^3.1.0
+  file_picker: ^13.6.3
+  image_picker: ^1.2.4
+  json_annotation: ^4.12.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  build_runner: ^2.17.1
+  freezed: ^4.0.3
+  json_serializable: ^6.15.2
+
+flutter:
+  uses-material-design: true

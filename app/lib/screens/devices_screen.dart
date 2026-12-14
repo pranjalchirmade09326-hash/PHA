@@ -1,0 +1,246 @@
+import 'package:flutter/material.dart';
+import '../models/pha_models.dart';
+import '../theme/pha_theme.dart';
+import '../widgets/pha_charts.dart';
+import 'subscreens/device_detail_screens.dart';
+
+class DevicesScreen extends StatefulWidget {
+  const DevicesScreen({super.key});
+
+  @override
+  State<DevicesScreen> createState() => _DevicesScreenState();
+}
+
+class _DevicesScreenState extends State<DevicesScreen> {
+  int _metricIndex = 0; // 0: HR, 1: SpO2, 2: HRV
+  late List<WearableDevice> _devices;
+
+  @override
+  void initState() {
+    super.initState();
+    _devices = PhaStaticData.initialDevices();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final connectedCount = _devices.where((d) => d.connected).length;
+    final metricTitle = switch (_metricIndex) {
+      0 => 'Heart Rate · 64 bpm avg',
+      1 => 'Blood Oxygen · 98% SpO2',
+      _ => 'Nocturnal HRV · 58 ms avg',
+    };
+    final series = switch (_metricIndex) {
+      0 => PhaStaticData.hrSeries,
+      1 => PhaStaticData.spo2Series,
+      _ => PhaStaticData.hrvSeries,
+    };
+    final lineColor = switch (_metricIndex) {
+      0 => PhaColors.accentBlue,
+      1 => PhaColors.medicalTeal,
+      _ => PhaColors.sleepDeep,
+    };
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+      children: [
+        Row(
+          children: [
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Smart Devices',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                  ),
+                  Text(
+                    'Syncing across 8 smart wearable categories',
+                    style: TextStyle(fontSize: 12, color: PhaColors.textMuted),
+                  ),
+                ],
+              ),
+            ),
+            ElevatedButton.icon(
+              onPressed: () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'Synced all connected health devices',
+                    ),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+              },
+              icon: const Icon(Icons.sync, size: 16),
+              label: const Text('Sync All'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: PhaColors.accentBlue,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        metricTitle,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    SegmentedButton<int>(
+                      segments: const [
+                        ButtonSegment(value: 0, label: Text('HR')),
+                        ButtonSegment(value: 1, label: Text('SpO2')),
+                        ButtonSegment(value: 2, label: Text('HRV')),
+                      ],
+                      selected: {_metricIndex},
+                      onSelectionChanged: (s) =>
+                          setState(() => _metricIndex = s.first),
+                      style: ButtonStyle(
+                        visualDensity: VisualDensity.compact,
+                        textStyle: WidgetStateProperty.all(
+                          const TextStyle(fontSize: 11),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                TelemetryAreaChart(values: series, lineColor: lineColor),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: PhaColors.emeraldBg,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(
+                        Icons.verified_outlined,
+                        size: 16,
+                        color: PhaColors.emeraldText,
+                      ),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'All biometric streams are within your personal 28-day rolling baseline.',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: PhaColors.emeraldText,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'SUPPORTED DEVICE CATEGORIES ($connectedCount OF ${_devices.length} CONNECTED)',
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.5,
+            color: PhaColors.textMuted,
+          ),
+        ),
+        const SizedBox(height: 8),
+        ..._devices.map(
+          (d) => Card(
+            margin: const EdgeInsets.only(bottom: 8),
+            child: ListTile(
+              onTap: () async {
+                final changed = await Navigator.of(context).push<bool>(
+                  MaterialPageRoute<bool>(
+                    builder: (_) => DeviceDetailSubscreen(device: d),
+                  ),
+                );
+                if (changed == true && mounted) setState(() {});
+              },
+              leading: CircleAvatar(
+                backgroundColor: d.connected
+                    ? PhaColors.pastelBlueBg
+                    : PhaColors.surfaceMuted,
+                child: Icon(
+                  d.icon,
+                  color: d.connected
+                      ? PhaColors.accentBlue
+                      : PhaColors.textMuted,
+                ),
+              ),
+              title: Text(
+                d.name,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                ),
+              ),
+              subtitle: Text(
+                '${d.category}\n${d.connected ? (d.reading == 'Disconnected' ? '99% SpO2 · Synced just now' : d.reading) : 'Disconnected'}',
+                style: const TextStyle(fontSize: 11.5),
+              ),
+              isThreeLine: true,
+              trailing: TextButton(
+                onPressed: () {
+                  if (!d.connected) {
+                    setState(() => d.connected = true);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('${d.name} connected'),
+                        behavior: SnackBarBehavior.floating,
+                      ),
+                    );
+                  } else {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('${d.name} synced just now'),
+                        behavior: SnackBarBehavior.floating,
+                      ),
+                    );
+                  }
+                },
+                style: TextButton.styleFrom(
+                  backgroundColor: d.connected
+                      ? PhaColors.emeraldBg
+                      : PhaColors.pastelBlueBg,
+                  foregroundColor: d.connected
+                      ? PhaColors.emeraldText
+                      : PhaColors.accentBlue,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                child: Text(
+                  d.connected ? 'Synced' : 'Pair',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
