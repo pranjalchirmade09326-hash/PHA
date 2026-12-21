@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/api_client.dart';
 import '../../../providers/app_providers.dart';
 import '../models/health_record_models.dart';
 
@@ -85,6 +86,31 @@ class HealthRecordsNotifier extends Notifier<HealthRecordsState> {
       records: [record, ...state.records],
       lastConfirmWritePayload: payload,
     );
+
+    // Sync confirmed draft to PHA Backend -> FHIR R4 server (best-effort; non-blocking).
+    PhaApiClient.instance.postJson('/v1/records/drafts/${draft.draftId}/confirm', {
+      'draftId': draft.draftId,
+      'documentTitle': record.title,
+      'documentType': record.category.name,
+      'reportDate': record.reportDate,
+      'facilityName': record.facilityName,
+      'sourceLabel': record.sourceLabel,
+      'fileName': record.fileName,
+      'patientId': PhaApiClient.instance.patientId,
+      'items': draft.items
+          .map((e) => {
+                'id': e.id,
+                'name': e.name,
+                'code': e.code,
+                'codeSystem': e.codeSystem,
+                'value': e.value,
+                'unit': e.unit,
+                'referenceRange': e.referenceRange,
+                'flag': e.flag,
+              })
+          .toList(),
+    });
+
     return record;
   }
 

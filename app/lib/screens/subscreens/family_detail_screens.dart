@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/api_client.dart';
 import '../../theme/pha_theme.dart';
 
 class FeverTriageSubscreen extends StatefulWidget {
@@ -74,7 +75,13 @@ class _FeverTriageSubscreenState extends State<FeverTriageSubscreen> {
                     max: 35,
                     divisions: 58,
                     activeColor: PhaColors.accentBlue,
-                    onChanged: (v) => setState(() => _weightKg = v),
+                    onChanged: (v) {
+                      setState(() => _weightKg = v);
+                      PhaApiClient.instance.postJson('/v1/manager/family/fever-triage', {
+                        'weightKg': v,
+                        'temperatureC': _tempC,
+                      });
+                    },
                   ),
                   Text(
                     'Temperature: ${_tempC.toStringAsFixed(1)} °C',
@@ -86,7 +93,13 @@ class _FeverTriageSubscreenState extends State<FeverTriageSubscreen> {
                     max: 41.0,
                     divisions: 45,
                     activeColor: PhaColors.crimson,
-                    onChanged: (v) => setState(() => _tempC = v),
+                    onChanged: (v) {
+                      setState(() => _tempC = v);
+                      PhaApiClient.instance.postJson('/v1/manager/family/fever-triage', {
+                        'weightKg': _weightKg,
+                        'temperatureC': v,
+                      });
+                    },
                   ),
                 ],
               ),
@@ -128,12 +141,12 @@ class _FeverTriageSubscreenState extends State<FeverTriageSubscreen> {
             ),
           ),
           const SizedBox(height: 12),
-          Card(
+          const Card(
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
+                children: [
                   Text(
                     'When to Seek Immediate Care (Red Flags)',
                     style: TextStyle(

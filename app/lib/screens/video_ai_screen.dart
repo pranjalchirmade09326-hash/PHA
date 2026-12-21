@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/api_client.dart';
 import '../features/health_records/models/health_record_models.dart';
 import '../features/health_records/providers/health_records_provider.dart';
 import '../features/health_records/widgets/fhir_review_sheet.dart';
@@ -31,6 +32,7 @@ class VideoAiScreen extends ConsumerStatefulWidget {
 class _VideoAiScreenState extends ConsumerState<VideoAiScreen> {
   late int _mode; // 0: Symptom Check, 1: Review Meds, 2: Lab Report
   bool _muted = false;
+  String? _sessionId;
 
   static const _modes = ['Symptom Check', 'Review Meds', 'Lab Report'];
 
@@ -38,6 +40,17 @@ class _VideoAiScreenState extends ConsumerState<VideoAiScreen> {
   void initState() {
     super.initState();
     _mode = widget.initialMode;
+    _initVideoSession();
+  }
+
+  Future<void> _initVideoSession() async {
+    final res = await PhaApiClient.instance.postJson('/v1/video/sessions', {
+      'mode': _modes[_mode],
+      'region': ref.read(regionConfigProvider).code,
+    });
+    if (res != null && mounted) {
+      setState(() => _sessionId = res['sessionId'] as String?);
+    }
   }
 
   @override
@@ -313,11 +326,23 @@ class _VideoAiScreenState extends ConsumerState<VideoAiScreen> {
                         }
                         return;
                       }
+                      final sid = _sessionId ?? 'vid_local';
+                      final analyzed = await PhaApiClient.instance.postJson(
+                        '/v1/video/sessions/$sid/analyze',
+                        {'mode': _modes[_mode]},
+                      );
+                      final findingSummary =
+                          (analyzed?['finding'] as String?) ?? analysisBody;
+                      await PhaApiClient.instance.postJson(
+                        '/v1/video/sessions/$sid/save',
+                        {'mode': _modes[_mode], 'notes': findingSummary},
+                      );
+                      if (!context.mounted) return;
                       Navigator.of(context).pop(
                         VideoSnapshotResult(
                           modeLabel: _modes[_mode],
                           title: analysisTitle,
-                          summary: analysisBody,
+                          summary: findingSummary,
                         ),
                       );
                     },

@@ -1,0 +1,64 @@
+name: pha-platform
+
+services:
+  # ── PHA BFF (connects Flutter app <-> refer/ services) ───────────────────
+  pha-server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      ENVIRONMENT: development
+      IAM_URL: http://bezs-iam:5001
+      FHIR_SERVER_URL: http://fhir-server:8000
+      FHIR_MCP_URL: http://fhir-mcp:8002
+      FILENEST_URL: http://filenest-backend:8003
+      HMS_URL: http://bezs-hms:4000
+    depends_on:
+      - fhir-server
+
+  # ── FHIR R4 Server (refer/fhir/fhir-server) ──────────────────────────────
+  fhir-db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: fhir-server
+    ports:
+      - "5436:5432"
+    volumes:
+      - fhir_pg_data:/var/lib/postgresql/data
+
+  fhir-redis:
+    image: redis:7-alpine
+    ports:
+      - "6381:6379"
+
+  fhir-server:
+    build:
+      context: ./refer/fhir/fhir-server
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      FHIR_DATABASE_URL: postgresql+asyncpg://user:password@fhir-db/fhir-server
+      REDIS_URL: redis://fhir-redis:6379
+    depends_on:
+      - fhir-db
+      - fhir-redis
+
+  fhir-mcp:
+    build:
+      context: ./refer/fhir/fhir-mcp
+      dockerfile: Dockerfile
+    ports:
+      - "8002:8002"
+    environment:
+      HTTP_CLIENT: http://fhir-server:8000
+      OPENAPI_SPEC: http://fhir-server:8000/openapi.json
+    depends_on:
+      - fhir-server
+
+volumes:
+  fhir_pg_data:

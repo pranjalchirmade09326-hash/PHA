@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../a2ui/pha_a2ui_surfaces.dart';
+import '../core/api_client.dart';
 import '../features/health_records/models/health_record_models.dart';
 import '../features/health_records/providers/health_records_provider.dart';
 import '../features/health_records/widgets/fhir_review_sheet.dart';
@@ -79,13 +80,46 @@ class _AskPhaScreenState extends ConsumerState<AskPhaScreen> {
     ];
   }
 
-  void _handleSend([String? preset]) {
+  Future<void> _handleSend([String? preset]) async {
     final text = (preset ?? _controller.text).trim();
     if (text.isEmpty) return;
     if (preset == null) _controller.clear();
 
     setState(() {
       _messages.add(ChatMessage(isUser: true, text: text));
+    });
+
+    final remote = await PhaApiClient.instance.postJson(
+      '/v1/chat/sessions/default/messages',
+      {
+        'message': text,
+        'region': widget.region.code,
+        'patient_id': PhaApiClient.instance.patientId,
+      },
+    );
+
+    if (!mounted) return;
+    setState(() {
+      if (remote != null) {
+        final isEmergency = remote['emergency'] == true;
+        final emergencyNum =
+            (remote['emergencyNumber'] as String?) ?? widget.region.emergencyNumber;
+        _messages.add(
+          ChatMessage(
+            isUser: false,
+            agentBadge: (remote['agent'] as String?) ?? 'PHA Care Navigator',
+            text: (remote['reply'] as String?) ?? 'Response received.',
+            a2uiCardType: isEmergency ? 'emergency' : null,
+            a2uiTitle: isEmergency
+                ? 'Emergency Escalation (${widget.region.label})'
+                : null,
+            a2uiSubtitle: isEmergency
+                ? 'Tap to call $emergencyNum immediately · Do not wait for AI analysis.'
+                : null,
+          ),
+        );
+        return;
+      }
 
       final lower = text.toLowerCase();
       if (lower.contains('chest pain') ||
@@ -587,19 +621,19 @@ class _StateBusStrip extends StatelessWidget {
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          _StateChip('Recovery: 88', PhaColors.emeraldBg, PhaColors.emeraldText),
+          _stateChip('Recovery: 88', PhaColors.emeraldBg, PhaColors.emeraldText),
           const SizedBox(width: 6),
-          _StateChip('Stress: Low', PhaColors.emeraldBg, PhaColors.emeraldText),
+          _stateChip('Stress: Low', PhaColors.emeraldBg, PhaColors.emeraldText),
           const SizedBox(width: 6),
-          _StateChip('Records: Synced', PhaColors.pastelBlueBg, PhaColors.deepBlue),
+          _stateChip('Records: Synced', PhaColors.pastelBlueBg, PhaColors.deepBlue),
           const SizedBox(width: 6),
-          _StateChip('Memory: Active', PhaColors.surfaceMuted, PhaColors.textSecondary),
+          _stateChip('Memory: Active', PhaColors.surfaceMuted, PhaColors.textSecondary),
         ],
       ),
     );
   }
 
-  Widget _StateChip(String text, Color bg, Color fg) {
+  Widget _stateChip(String text, Color bg, Color fg) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(

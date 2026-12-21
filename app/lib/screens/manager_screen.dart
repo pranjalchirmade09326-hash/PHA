@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/api_client.dart';
 import '../models/pha_models.dart';
 import '../theme/pha_theme.dart';
 import '../widgets/pha_charts.dart';
@@ -315,6 +316,11 @@ class _ManagerScreenState extends State<ManagerScreen> {
                         );
                         _reminderCtrl.clear();
                       });
+                      PhaApiClient.instance.postJson('/v1/manager/habits', {
+                        'title': text,
+                        'timeLabel': '18:30',
+                        'category': 'Proactive Reminder',
+                      });
                       _showSnack('Added reminder: $text');
                     },
                     icon: const Icon(Icons.add),
@@ -391,11 +397,11 @@ class _ManagerScreenState extends State<ManagerScreen> {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    _MiniStat('$totalKcal kcal', 'eaten'),
+                    _miniStat('$totalKcal kcal', 'eaten'),
                     const SizedBox(width: 8),
-                    _MiniStat('$remaining kcal', 'left'),
+                    _miniStat('$remaining kcal', 'left'),
                     const SizedBox(width: 8),
-                    _MiniStat('$_hydrationMl ml', 'Hydration'),
+                    _miniStat('$_hydrationMl ml', 'Hydration'),
                   ],
                 ),
               ],
@@ -431,9 +437,9 @@ class _ManagerScreenState extends State<ManagerScreen> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                _MacroBar('Protein', totalProtein, 110, PhaColors.accentBlue),
-                _MacroBar('Carbs', 132, 190, PhaColors.medicalTeal),
-                _MacroBar('Healthy Fats', 38, 60, PhaColors.sleepDeep),
+                _macroBar('Protein', totalProtein, 110, PhaColors.accentBlue),
+                _macroBar('Carbs', 132, 190, PhaColors.medicalTeal),
+                _macroBar('Healthy Fats', 38, 60, PhaColors.sleepDeep),
                 const SizedBox(height: 10),
                 Row(
                   children: [
@@ -450,6 +456,12 @@ class _ManagerScreenState extends State<ManagerScreen> {
                               ),
                             );
                           });
+                          PhaApiClient.instance.postJson('/v1/manager/nutrition/meals', {
+                            'name': 'Salmon & Avocado Bowl',
+                            'timeLabel': '19:15',
+                            'kcal': 480,
+                            'proteinGrams': 34,
+                          });
                         },
                         child: const Text('+ Log Salmon Bowl'),
                       ),
@@ -459,6 +471,9 @@ class _ManagerScreenState extends State<ManagerScreen> {
                       child: OutlinedButton(
                         onPressed: () {
                           setState(() => _hydrationMl += 250);
+                          PhaApiClient.instance.postJson('/v1/manager/nutrition/hydration', {
+                            'deltaMl': 250,
+                          });
                           _showSnack('+250 ml hydration logged');
                         },
                         child: const Text('+ Water (250ml)'),
@@ -498,7 +513,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
     );
   }
 
-  Widget _MiniStat(String val, String label) {
+  Widget _miniStat(String val, String label) {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.all(10),
@@ -522,7 +537,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
     );
   }
 
-  Widget _MacroBar(String label, int current, int target, Color color) {
+  Widget _macroBar(String label, int current, int target, Color color) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Column(
@@ -633,11 +648,11 @@ class _ManagerScreenState extends State<ManagerScreen> {
                 builder: (_) => const SleepDetailSubscreen(),
               ),
             ),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
+            child: const Padding(
+              padding: EdgeInsets.all(16),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
+                children: [
                   Icon(Icons.nights_stay_outlined, color: PhaColors.sleepDeep),
                   SizedBox(width: 10),
                   Expanded(

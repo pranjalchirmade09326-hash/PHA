@@ -1,0 +1,10 @@
+# Reference external repos (cloned locally)
+refer/
+
+# Python / FastAPI server artifacts
+server/.venv/
+server/.pytest_cache/
+server/**/__pycache__/
+server/.env
+*.pyc
+*.pyo

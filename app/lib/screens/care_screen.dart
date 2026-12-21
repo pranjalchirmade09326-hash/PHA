@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/api_client.dart';
 import '../features/health_records/widgets/health_records_vault_view.dart';
 import '../models/pha_models.dart';
 import '../providers/app_providers.dart';
@@ -30,6 +31,18 @@ class _CareScreenState extends ConsumerState<CareScreen> {
   void initState() {
     super.initState();
     _refills = PhaStaticData.initialRefills();
+    _syncCareFromBackend();
+  }
+
+  Future<void> _syncCareFromBackend() async {
+    final pid = PhaApiClient.instance.patientId;
+    final query = pid != null ? '?patient_id=$pid' : '';
+    await Future.wait([
+      PhaApiClient.instance.getJson('/v1/care/doctors'),
+      PhaApiClient.instance.getJson('/v1/care/hospitals'),
+      PhaApiClient.instance.getJson('/v1/care/pharmacy/refills$query'),
+      PhaApiClient.instance.getJson('/v1/care/coverage$query'),
+    ]);
   }
 
   @override
@@ -342,12 +355,23 @@ class _CareScreenState extends ConsumerState<CareScreen> {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
-                  onPressed: () {
+                  onPressed: () async {
+                    final messenger = ScaffoldMessenger.of(context);
+                    final res = await PhaApiClient.instance.postJson('/v1/care/consults', {
+                      'doctorName': doc.name,
+                      'specialty': doc.specialty,
+                      'slot': selectedSlot,
+                      'mode': 'Video',
+                      'patientId': PhaApiClient.instance.patientId,
+                      'attachSummary': attachSummary,
+                    });
+                    if (!ctx.mounted) return;
                     Navigator.of(ctx).pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    final modeMsg = res != null ? ' (${res['fhirMode']})' : '';
+                    messenger.showSnackBar(
                       SnackBar(
                         content: Text(
-                          'Live review requested with ${doc.name} ($selectedSlot)',
+                          'Live review requested with ${doc.name} ($selectedSlot)$modeMsg',
                         ),
                         behavior: SnackBarBehavior.floating,
                       ),
@@ -467,7 +491,17 @@ class _CareScreenState extends ConsumerState<CareScreen> {
               trailing: ElevatedButton(
                 onPressed: r.refilled
                     ? null
-                    : () => setState(() => r.refilled = true),
+                    : () async {
+                        setState(() => r.refilled = true);
+                        await PhaApiClient.instance.postJson(
+                          '/v1/care/pharmacy/refills/${Uri.encodeComponent(r.name)}/order',
+                          {
+                            'medicationName': r.name,
+                            'fulfillment': '30-min Delivery',
+                            'patientId': PhaApiClient.instance.patientId,
+                          },
+                        );
+                      },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: PhaColors.accentBlue,
                   foregroundColor: Colors.white,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/api_client.dart';
 import '../models/pha_models.dart';
 import '../theme/pha_theme.dart';
 import '../widgets/pha_charts.dart';
@@ -19,6 +20,13 @@ class _DevicesScreenState extends State<DevicesScreen> {
   void initState() {
     super.initState();
     _devices = PhaStaticData.initialDevices();
+    _loadDevicesFromBackend();
+  }
+
+  Future<void> _loadDevicesFromBackend() async {
+    final pid = PhaApiClient.instance.patientId;
+    final query = pid != null ? '?patient_id=$pid' : '';
+    await PhaApiClient.instance.getJson('/v1/devices$query');
   }
 
   @override
@@ -61,11 +69,15 @@ class _DevicesScreenState extends State<DevicesScreen> {
               ),
             ),
             ElevatedButton.icon(
-              onPressed: () {
+              onPressed: () async {
+                final res = await PhaApiClient.instance.postJson('/v1/devices/sync', {});
+                if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
+                  SnackBar(
                     content: Text(
-                      'Synced all connected health devices',
+                      res != null
+                          ? 'Synced all connected health devices with PHA backend'
+                          : 'Synced all connected health devices',
                     ),
                     behavior: SnackBarBehavior.floating,
                   ),
@@ -203,6 +215,10 @@ class _DevicesScreenState extends State<DevicesScreen> {
                 onPressed: () {
                   if (!d.connected) {
                     setState(() => d.connected = true);
+                    PhaApiClient.instance.postJson(
+                      '/v1/devices/${Uri.encodeComponent(d.category)}/pair',
+                      {},
+                    );
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text('${d.name} connected'),
@@ -210,6 +226,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                       ),
                     );
                   } else {
+                    PhaApiClient.instance.postJson('/v1/devices/sync', {});
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text('${d.name} synced just now'),

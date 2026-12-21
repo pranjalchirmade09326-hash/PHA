@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/api_client.dart';
 import '../../../providers/app_providers.dart';
 import '../../../theme/pha_theme.dart';
 import '../models/health_record_models.dart';
@@ -30,11 +32,60 @@ class _HealthRecordsVaultViewState
     final picked = await showUploadSourceSheet(context, ref);
     if (picked == null || !mounted) return;
     final region = ref.read(regionConfigProvider);
-    final draft = ref.read(healthRecordsProvider.notifier).createSampleDraft(
-          sourceType: picked.sourceType,
-          region: region,
-          fileName: picked.fileName,
+
+    final uploadResp = await PhaApiClient.instance.postMultipart(
+      '/v1/records/uploads',
+      filename: picked.fileName,
+      bytes: utf8.encode('PHA upload: ${picked.fileName}'),
+      fields: {'source_type': picked.sourceType.name},
+    );
+
+    ExtractedFhirDraft draft;
+    if (uploadResp != null && uploadResp['items'] is List) {
+      final rawItems = uploadResp['items'] as List;
+      final parsedItems = rawItems.map((e) {
+        final m = e as Map<String, dynamic>;
+        final flagStr = (m['flag'] as String?) ?? 'Normal';
+        final flag = switch (flagStr.toLowerCase()) {
+          'high' => BiomarkerFlag.high,
+          'low' => BiomarkerFlag.low,
+          _ => BiomarkerFlag.normal,
+        };
+        return ExtractedBiomarker(
+          id: (m['id'] as String?) ?? 'item',
+          name: (m['name'] as String?) ?? 'Biomarker',
+          code: (m['code'] as String?) ?? '0000-0',
+          codeSystem: (m['codeSystem'] as String?) ?? 'LOINC',
+          value: (m['value'] as String?) ?? '',
+          unit: (m['unit'] as String?) ?? '',
+          referenceRange: (m['referenceRange'] as String?) ?? '',
+          flag: flag,
         );
+      }).toList();
+      draft = ExtractedFhirDraft(
+        draftId: (uploadResp['draftId'] as String?) ??
+            'draft_${DateTime.now().millisecondsSinceEpoch}',
+        documentTitle: (uploadResp['documentTitle'] as String?) ??
+            'Extracted ${picked.fileName}',
+        documentType: HealthRecordCategory.labReports,
+        reportDate: (uploadResp['reportDate'] as String?) ?? '2026-12-14',
+        facilityName:
+            (uploadResp['facilityName'] as String?) ?? 'FileNest OCR Pipeline',
+        primaryResource: FhirResourceType.diagnosticReport,
+        status: RecordIngestionStatus.pendingReview,
+        sourceLabel: 'FileNest OCR',
+        fileName: picked.fileName,
+        items: parsedItems,
+      );
+    } else {
+      draft = ref.read(healthRecordsProvider.notifier).createSampleDraft(
+            sourceType: picked.sourceType,
+            region: region,
+            fileName: picked.fileName,
+          );
+    }
+
+    if (!mounted) return;
     await showFhirReviewSheet(context, initialDraft: draft);
   }
 

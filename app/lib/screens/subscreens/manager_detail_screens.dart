@@ -27,12 +27,12 @@ class _SleepDetailSubscreenState extends State<SleepDetailSubscreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Card(
+          const Card(
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
+                children: [
                   Text(
                     'CIRCADIAN REGULARITY',
                     style: TextStyle(

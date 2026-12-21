@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/api_client.dart';
 
 enum AuthStatus {
   unauthenticated,
@@ -81,15 +82,25 @@ class AuthNotifier extends Notifier<AuthState> {
       return false;
     }
 
+    final remote = await PhaApiClient.instance.postJson('/v1/auth/sign-in', {
+      'email': trimmedEmail,
+      'password': password,
+    });
+    if (remote != null) {
+      PhaApiClient.instance.accessToken = remote['access_token'] as String?;
+      PhaApiClient.instance.patientId = remote['patient_id'] as String?;
+    }
+
     final displayName = trimmedEmail.split('@').first;
-    final formattedName = displayName.isEmpty
-        ? 'PHA Member'
-        : '${displayName[0].toUpperCase()}${displayName.substring(1)}';
+    final formattedName = (remote?['full_name'] as String?) ??
+        (displayName.isEmpty
+            ? 'PHA Member'
+            : '${displayName[0].toUpperCase()}${displayName.substring(1)}');
 
     state = AuthState(
       status: AuthStatus.authenticated,
       user: AuthUser(
-        id: 'usr_${DateTime.now().millisecondsSinceEpoch}',
+        id: (remote?['id'] as String?) ?? 'usr_${DateTime.now().millisecondsSinceEpoch}',
         fullName: formattedName,
         email: trimmedEmail,
       ),
@@ -120,10 +131,21 @@ class AuthNotifier extends Notifier<AuthState> {
       return false;
     }
 
+    final remote = await PhaApiClient.instance.postJson('/v1/auth/sign-up', {
+      'full_name': trimmedName,
+      'email': trimmedEmail,
+      'password': password,
+      'phone': phone?.trim().isEmpty == true ? null : phone?.trim(),
+    });
+    if (remote != null) {
+      PhaApiClient.instance.accessToken = remote['access_token'] as String?;
+      PhaApiClient.instance.patientId = remote['patient_id'] as String?;
+    }
+
     state = AuthState(
       status: AuthStatus.authenticated,
       user: AuthUser(
-        id: 'usr_${DateTime.now().millisecondsSinceEpoch}',
+        id: (remote?['id'] as String?) ?? 'usr_${DateTime.now().millisecondsSinceEpoch}',
         fullName: trimmedName,
         email: trimmedEmail,
         phone: phone?.trim().isEmpty == true ? null : phone?.trim(),
@@ -169,6 +191,8 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   void signOut() {
+    PhaApiClient.instance.accessToken = null;
+    PhaApiClient.instance.patientId = null;
     state = const AuthState(status: AuthStatus.unauthenticated);
   }
 }
