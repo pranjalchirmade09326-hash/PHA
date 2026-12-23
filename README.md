@@ -13,8 +13,7 @@ PHA/
 ├── agent-orchestrator/    # Placeholder for AI Agent Orchestrator (team-owned)
 ├── kestra/                # Placeholder for Kestra Data Pipelines (team-owned)
 ├── pha-backend-analysis/  # Architecture, FHIR gap analysis, and data contracts
-├── scripts/               # Setup helper scripts (setup-refer.ps1)
-├── refer/                 # External reference repos (cloned locally via setup-refer.ps1)
+├── refer/                 # External reference repos (cloned locally; gitignored)
 ├── docker-compose.yml     # Orchestrates pha-server, pha-db, fhir-server, fhir-db, fhir-redis
 └── .gitignore
 ```
@@ -41,7 +40,18 @@ PHA Backend (server/ :8080)  ◄──► PostgreSQL (pha-db :5438)
 
 ### 1. Setup Reference Repos (`refer/`)
 ```powershell
-.\scripts\setup-refer.ps1
+mkdir refer; cd refer
+git clone --depth 1 https://github.com/naveenraj-g/fhir-server.git
+git clone --depth 1 https://github.com/Yazhnimalan/bezs-iam.git
+git clone --depth 1 https://github.com/Yazhnimalan/bezs-filenest.git
+git clone --depth 1 https://github.com/Yazhnimalan/bezs-hms.git
+git clone --depth 1 https://github.com/the-momentum/open-wearables.git
+git clone --depth 1 https://github.com/kestra-io/kestra.git
+git clone --depth 1 https://github.com/langchain-ai/langgraph.git
+git clone --depth 1 https://github.com/langchain-ai/deepagents.git
+git clone --depth 1 https://github.com/langfuse/langfuse.git
+git clone --depth 1 https://github.com/mem0ai/mem0.git
+git clone --depth 1 https://github.com/NVIDIA-NeMo/Guardrails.git
 ```
 
 ### 2. Docker Stack (Backend + Postgres + FHIR Server)
