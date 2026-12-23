@@ -1,7 +1,24 @@
 name: pha-platform
 
 services:
-  # ── PHA BFF (connects Flutter app <-> refer/ services) ───────────────────
+  # ── PHA Backend Postgres ─────────────────────────────────────────────────
+  pha-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: pha
+      POSTGRES_PASSWORD: pha
+      POSTGRES_DB: pha
+    ports:
+      - "5438:5432"
+    volumes:
+      - pha_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pha -d pha"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ── PHA Backend (connects Flutter app <-> refer/ services) ───────────────
   pha-server:
     build:
       context: ./server
@@ -10,15 +27,22 @@ services:
       - "8080:8080"
     environment:
       ENVIRONMENT: development
+      DATABASE_URL: postgresql+asyncpg://pha:pha@pha-db:5432/pha
       IAM_URL: http://bezs-iam:5001
       FHIR_SERVER_URL: http://fhir-server:8000
       FHIR_MCP_URL: http://fhir-mcp:8002
       FILENEST_URL: http://filenest-backend:8003
       HMS_URL: http://bezs-hms:4000
     depends_on:
-      - fhir-server
+      pha-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
 
-  # ── FHIR R4 Server (refer/fhir/fhir-server) ──────────────────────────────
+  # ── FHIR R4 Server (refer/fhir-server · 94 R4 resources + Terminology) ───
   fhir-db:
     image: postgres:15-alpine
     environment:
@@ -29,24 +53,42 @@ services:
       - "5436:5432"
     volumes:
       - fhir_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d fhir-server"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
   fhir-redis:
     image: redis:7-alpine
     ports:
       - "6381:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
 
   fhir-server:
     build:
-      context: ./refer/fhir/fhir-server
+      context: ./refer/fhir-server
       dockerfile: Dockerfile
+    entrypoint: []
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1"]
     ports:
       - "8000:8000"
     environment:
+      ENVIRONMENT: development
       FHIR_DATABASE_URL: postgresql+asyncpg://user:password@fhir-db/fhir-server
-      REDIS_URL: redis://fhir-redis:6379
+      REDIS_URL: redis://fhir-redis:6379/0
+      IAM_JWKS_URL: http://bezs-iam:5001/api/auth/jwks
+      IAM_ISSUER: http://bezs-iam:5001
+      ROUTES__ENABLED: '["all"]'
     depends_on:
-      - fhir-db
-      - fhir-redis
+      fhir-db:
+        condition: service_healthy
+      fhir-redis:
+        condition: service_healthy
 
   fhir-mcp:
     build:
@@ -59,6 +101,42 @@ services:
       OPENAPI_SPEC: http://fhir-server:8000/openapi.json
     depends_on:
       - fhir-server
+    profiles: ["mcp"]
+
+  # ── BetterAuth IAM (refer/bezs-iam) ──────────────────────────────────────
+  bezs-iam:
+    build:
+      context: ./refer/bezs-iam
+      dockerfile: Dockerfile
+    ports:
+      - "5001:5001"
+    environment:
+      BETTER_AUTH_URL: http://localhost:5001
+      NODE_ENV: development
+    profiles: ["full"]
+
+  # ── FileNest Storage (refer/bezs-filenest) ───────────────────────────────
+  filenest-backend:
+    build:
+      context: ./refer/bezs-filenest/backend
+      dockerfile: Dockerfile
+    ports:
+      - "8003:8000"
+    profiles: ["full"]
+
+  # ── Clinician / Hospital Portal (refer/bezs-hms) ─────────────────────────
+  bezs-hms:
+    build:
+      context: ./refer/bezs-hms
+      dockerfile: Dockerfile
+    ports:
+      - "4000:4000"
+    environment:
+      FHIR_SERVER_URL: http://fhir-server:8000
+      BETTER_AUTH_URL: http://bezs-iam:5001
+      BETTER_AUTH_JWKS_URL: http://bezs-iam:5001/api/auth/jwks
+    profiles: ["full"]
 
 volumes:
+  pha_pg_data:
   fhir_pg_data:

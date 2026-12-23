@@ -85,4 +85,22 @@ class PhaApiClient {
     }
     return null;
   }
+
+  /// Query refer/fhir-server terminology (/api/v1/terminology/search via PHA backend).
+  Future<Map<String, dynamic>?> searchTerminology(
+    String query, {
+    String? system,
+  }) {
+    final encodedQ = Uri.encodeQueryComponent(query);
+    final sysPart =
+        system != null ? '&system=${Uri.encodeQueryComponent(system)}' : '';
+    return getJson('/v1/records/terminology/search?q=$encodedQ$sysPart');
+  }
+
+  /// Validate a FHIR R4 resource via refer/fhir-server (/api/v1/validate/).
+  Future<Map<String, dynamic>?> validateFhirResource(
+    Map<String, dynamic> resource,
+  ) {
+    return postJson('/v1/records/validate', resource);
+  }
 }

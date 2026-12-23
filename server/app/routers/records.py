@@ -8,9 +8,11 @@ from typing import Any
 from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
+from sqlalchemy import select
 from app.agents.fhir_agents import careplan_export_agent, ingestion_agent
 from app.clients.fhir_client import fhir_client
 from app.clients.filenest_client import filenest_client
+from app.db import AsyncSessionLocal, VaultRecordRow
 
 router = APIRouter(prefix="/records", tags=["Health Records"])
 
@@ -299,7 +301,7 @@ async def confirm_draft(
     body: ConfirmDraftRequest,
     authorization: str | None = Header(default=None),
 ) -> dict[str, Any]:
-    """Commit reviewed draft to refer/fhir/fhir-server via saga + Provenance."""
+    """Commit reviewed draft to refer/fhir-server via saga + Provenance."""
     token = authorization.removeprefix("Bearer ").strip() if authorization else None
     resources = _build_fhir_resources(body)
 
@@ -359,6 +361,22 @@ async def confirm_draft(
         ],
     }
     _VAULT_RECORDS.insert(0, saved_record)
+    async with AsyncSessionLocal() as session:
+        session.add(
+            VaultRecordRow(
+                id=saved_record["id"],
+                draft_id=draft_id,
+                title=saved_record["title"],
+                category=saved_record["category"],
+                report_date=saved_record["reportDate"],
+                facility_name=saved_record["facilityName"],
+                source_label=saved_record["sourceLabel"],
+                file_name=saved_record["fileName"],
+                fhir_mode=fhir_mode,
+                payload=saved_record,
+            )
+        )
+        await session.commit()
     return saved_record
 
 
@@ -378,7 +396,9 @@ async def list_records(
             params["category"] = category
         fhir_bundle = await fhir_client.search("document-references", params=params, token=token)
 
-    items = _VAULT_RECORDS
+    async with AsyncSessionLocal() as session:
+        rows = (await session.execute(select(VaultRecordRow).order_by(VaultRecordRow.created_at.desc()))).scalars().all()
+        items = [r.payload for r in rows] if rows else list(_VAULT_RECORDS)
     if category and category != "all":
         items = [r for r in items if r.get("category") == category]
     if q:
@@ -406,3 +426,95 @@ async def export_records_bundle(
         patient_id=patient_id,
         bearer_token=token,
     )
+
+
+@router.post("/sync/{source}")
+async def sync_regional_emr(
+    source: str,
+    patient_id: str = "10001",
+    authorization: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Regional EMR import adapter (ABHA/ABDM, MyChart, NHS GP Connect, EU IPS)."""
+    source_norm = source.lower().strip()
+    source_labels = {
+        "abha": "ABDM / ABHA Health Locker",
+        "mychart": "SMART on FHIR / MyChart",
+        "nhs": "NHS App GP Connect",
+        "eu": "EU Patient Summary (IPS)",
+    }
+    label = source_labels.get(source_norm, source.upper())
+    rec_id = f"sync_{source_norm}_{int(time.time() * 1000)}"
+    imported_record = {
+        "id": rec_id,
+        "draftId": rec_id,
+        "title": f"{label} · Synced Summary",
+        "category": "labReports",
+        "reportDate": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        "facilityName": label,
+        "sourceLabel": label,
+        "fileName": f"{source_norm}_ips_bundle.json",
+        "items": [
+            {
+                "id": f"{rec_id}_hba1c",
+                "name": "HbA1c",
+                "code": "4548-4",
+                "codeSystem": "LOINC",
+                "value": "5.4",
+                "unit": "%",
+                "referenceRange": "4.0 - 5.6 %",
+                "flag": "Normal",
+            }
+        ],
+        "fhirMode": "synced-adapter",
+        "patientId": patient_id,
+    }
+    async with AsyncSessionLocal() as session:
+        session.add(
+            VaultRecordRow(
+                id=rec_id,
+                draft_id=rec_id,
+                title=imported_record["title"],
+                category=imported_record["category"],
+                report_date=imported_record["reportDate"],
+                facility_name=imported_record["facilityName"],
+                source_label=imported_record["sourceLabel"],
+                file_name=imported_record["fileName"],
+                fhir_mode="synced-adapter",
+                payload=imported_record,
+            )
+        )
+        await session.commit()
+    return {"synced": True, "source": label, "record": imported_record}
+
+
+@router.get("/terminology/search")
+async def search_terminology(
+    q: str,
+    system: str | None = None,
+    authorization: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Proxy refer/fhir-server /api/v1/terminology/search (LOINC, SNOMED, ICD-10-CM, RxNorm)."""
+    token = authorization.removeprefix("Bearer ").strip() if authorization else None
+    res = await fhir_client.terminology_search(q=q, system=system, token=token)
+    return {
+        "source": "fhir-server" if res is not None else "offline-fallback",
+        "results": res or [],
+    }
+
+
+@router.post("/validate")
+async def validate_fhir_resource(
+    resource: dict[str, Any],
+    authorization: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Proxy refer/fhir-server /api/v1/validate/ -> OperationOutcome."""
+    token = authorization.removeprefix("Bearer ").strip() if authorization else None
+    outcome = await fhir_client.validate_resource(resource, token=token)
+    return {
+        "source": "fhir-server" if outcome is not None else "offline-fallback",
+        "outcome": outcome
+        or {
+            "resourceType": "OperationOutcome",
+            "issue": [{"severity": "information", "code": "informational", "diagnostics": "fhir-server offline"}],
+        },
+    }

@@ -26,7 +26,36 @@ class _DevicesScreenState extends State<DevicesScreen> {
   Future<void> _loadDevicesFromBackend() async {
     final pid = PhaApiClient.instance.patientId;
     final query = pid != null ? '?patient_id=$pid' : '';
-    await PhaApiClient.instance.getJson('/v1/devices$query');
+    final res = await PhaApiClient.instance.getJson('/v1/devices$query');
+    if (res == null || !mounted) return;
+    final bundle = res['bundle'];
+    if (bundle is Map<String, dynamic> && bundle['entry'] is List) {
+      final entries = (bundle['entry'] as List).whereType<Map<String, dynamic>>();
+      final existingNames = _devices.map((d) => d.name.toLowerCase()).toSet();
+      final added = <WearableDevice>[];
+      for (final e in entries) {
+        final resource = e['resource'];
+        if (resource is! Map<String, dynamic>) continue;
+        final names = resource['deviceName'] as List?;
+        final name = (names != null && names.isNotEmpty)
+            ? ((names.first as Map<String, dynamic>)['name'] as String? ?? 'FHIR Device')
+            : 'FHIR Device';
+        if (!existingNames.contains(name.toLowerCase())) {
+          added.add(
+            WearableDevice(
+              name: name,
+              category: ((resource['type'] as Map?)?['text'] as String?) ?? 'Wearable',
+              reading: 'FHIR Synced',
+              icon: Icons.watch_outlined,
+              connected: resource['status'] == 'active',
+            ),
+          );
+        }
+      }
+      if (added.isNotEmpty) {
+        setState(() => _devices.addAll(added));
+      }
+    }
   }
 
   @override

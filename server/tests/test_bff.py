@@ -1,8 +1,11 @@
 """Smoke tests for PHA BFF endpoints."""
+import asyncio
 from fastapi.testclient import TestClient
 
+from app.db import init_db
 from app.main import app
 
+asyncio.run(init_db())
 client = TestClient(app)
 
 
@@ -105,3 +108,47 @@ def test_manager_video_and_care_actions() -> None:
     )
     assert refill.status_code == 200
     assert refill.json()["status"] == "confirmed"
+
+
+def test_terminology_and_validate_endpoints() -> None:
+    term = client.get("/v1/records/terminology/search?q=ldl&system=http://loinc.org")
+    assert term.status_code == 200
+    assert "results" in term.json()
+
+    val = client.post(
+        "/v1/records/validate",
+        json={"resourceType": "Patient", "active": True},
+    )
+    assert val.status_code == 200
+    assert val.json()["outcome"]["resourceType"] == "OperationOutcome"
+
+
+def test_clinical_family_and_regional_sync() -> None:
+    ddi = client.post(
+        "/v1/clinical/ddi-check",
+        json={"medications": ["Atorvastatin 10 mg", "Clarithromycin 500 mg"]},
+    )
+    assert ddi.status_code == 200
+    assert ddi.json()["hasInteractions"] is True
+
+    imm = client.get("/v1/clinical/immunizations/schedule?region=IN")
+    assert imm.status_code == 200
+    assert imm.json()["region"] == "IN"
+
+    growth = client.post(
+        "/v1/clinical/growth-percentile",
+        json={"ageMonths": 36, "weightKg": 14.5, "heightCm": 96.0},
+    )
+    assert growth.status_code == 200
+    assert "weightPercentile" in growth.json()
+
+    fam = client.post(
+        "/v1/auth/family",
+        json={"guardianUserId": "usr_1", "childName": "Mia", "relationship": "parent"},
+    )
+    assert fam.status_code == 200
+    assert fam.json()["childName"] == "Mia"
+
+    sync = client.post("/v1/records/sync/abha")
+    assert sync.status_code == 200
+    assert sync.json()["synced"] is True

@@ -5,8 +5,10 @@ import time
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, EmailStr
 
+from sqlalchemy import select
 from app.clients.fhir_client import fhir_client
 from app.clients.iam_client import iam_client
+from app.db import AsyncSessionLocal, FamilyLinkRow
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -130,4 +132,54 @@ async def get_me(authorization: str | None = Header(default=None)) -> dict:
         "authenticated": session is not None,
         "session": session,
         "patient": patient,
+    }
+
+
+class FamilyMemberRequest(BaseModel):
+    guardianUserId: str = "usr_default"
+    childName: str
+    relationship: str = "parent"
+
+
+@router.get("/family")
+async def list_family_links(guardian_user_id: str = "usr_default") -> dict:
+    async with AsyncSessionLocal() as session:
+        rows = (
+            await session.execute(
+                select(FamilyLinkRow).where(FamilyLinkRow.guardian_user_id == guardian_user_id)
+            )
+        ).scalars().all()
+        return {
+            "members": [
+                {
+                    "id": r.id,
+                    "childPatientId": r.child_patient_id,
+                    "childName": r.child_name,
+                    "relationship": r.relationship,
+                }
+                for r in rows
+            ]
+        }
+
+
+@router.post("/family")
+async def add_family_member(body: FamilyMemberRequest) -> dict:
+    fid = f"fam_{int(time.time() * 1000)}"
+    child_patient_id = f"100{int(time.time()) % 900 + 10}"
+    async with AsyncSessionLocal() as session:
+        session.add(
+            FamilyLinkRow(
+                id=fid,
+                guardian_user_id=body.guardianUserId,
+                child_patient_id=child_patient_id,
+                child_name=body.childName.strip(),
+                relationship=body.relationship,
+            )
+        )
+        await session.commit()
+    return {
+        "id": fid,
+        "childPatientId": child_patient_id,
+        "childName": body.childName.strip(),
+        "relationship": body.relationship,
     }

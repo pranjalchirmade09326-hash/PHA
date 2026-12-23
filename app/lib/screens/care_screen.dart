@@ -37,12 +37,39 @@ class _CareScreenState extends ConsumerState<CareScreen> {
   Future<void> _syncCareFromBackend() async {
     final pid = PhaApiClient.instance.patientId;
     final query = pid != null ? '?patient_id=$pid' : '';
-    await Future.wait([
+    final results = await Future.wait([
       PhaApiClient.instance.getJson('/v1/care/doctors'),
       PhaApiClient.instance.getJson('/v1/care/hospitals'),
       PhaApiClient.instance.getJson('/v1/care/pharmacy/refills$query'),
       PhaApiClient.instance.getJson('/v1/care/coverage$query'),
     ]);
+    final refillsRes = results[2];
+    if (refillsRes == null || !mounted) return;
+    final bundle = refillsRes['bundle'];
+    if (bundle is Map<String, dynamic> && bundle['entry'] is List) {
+      final entries = (bundle['entry'] as List).whereType<Map<String, dynamic>>();
+      final existing = _refills.map((r) => r.name.toLowerCase()).toSet();
+      final added = <PharmacyRefill>[];
+      for (final e in entries) {
+        final res = e['resource'];
+        if (res is! Map<String, dynamic>) continue;
+        final med = res['medicationCodeableConcept'];
+        final name = (med is Map ? (med['text'] as String?) : null) ?? 'FHIR Prescription';
+        if (!existing.contains(name.toLowerCase())) {
+          added.add(
+            PharmacyRefill(
+              name: name,
+              dosage: 'FHIR MedicationRequest · Active',
+              genericNote: 'Verified from FHIR R4',
+              refilled: false,
+            ),
+          );
+        }
+      }
+      if (added.isNotEmpty) {
+        setState(() => _refills.addAll(added));
+      }
+    }
   }
 
   @override

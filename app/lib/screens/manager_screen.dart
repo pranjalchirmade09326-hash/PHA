@@ -33,6 +33,31 @@ class _ManagerScreenState extends State<ManagerScreen> {
     _subTab = widget.initialSubTab;
     _habits = PhaStaticData.initialHabits();
     _meals = List.of(PhaStaticData.initialMeals());
+    _loadHabitsFromBackend();
+  }
+
+  Future<void> _loadHabitsFromBackend() async {
+    final res = await PhaApiClient.instance.getJson('/v1/manager/habits');
+    if (res == null || res['habits'] is! List || !mounted) return;
+    final remote = (res['habits'] as List).whereType<Map<String, dynamic>>();
+    final existing = _habits.map((h) => h.title).toSet();
+    final added = <HabitReminder>[];
+    for (final h in remote) {
+      final title = (h['title'] as String?) ?? '';
+      if (title.isNotEmpty && !existing.contains(title)) {
+        added.add(
+          HabitReminder(
+            title: title,
+            time: (h['timeLabel'] as String?) ?? '20:00',
+            category: (h['category'] as String?) ?? 'Wellness',
+            done: h['completed'] == true,
+          ),
+        );
+      }
+    }
+    if (added.isNotEmpty) {
+      setState(() => _habits.addAll(added));
+    }
   }
 
   @override

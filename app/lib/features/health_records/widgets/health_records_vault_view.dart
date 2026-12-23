@@ -91,6 +91,12 @@ class _HealthRecordsVaultViewState
 
   Future<void> _startRegionalSync() async {
     final region = ref.read(regionConfigProvider);
+    await PhaApiClient.instance.postJson(
+      '/v1/records/sync/${region.code.toLowerCase()}',
+      {},
+    );
+    await ref.read(healthRecordsProvider.notifier).fetchFromBackend();
+    if (!mounted) return;
     final draft = ref.read(healthRecordsProvider.notifier).createSampleDraft(
           sourceType: UploadSourceType.regionalSync,
           region: region,

@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     environment: str = "development"
     port: int = 8080
     cors_origins: list[str] = ["*"]
+    database_url: str = "sqlite+aiosqlite:///./pha_local.db"
 
     # Upstream refer/ services
     iam_url: str = "http://localhost:5001"

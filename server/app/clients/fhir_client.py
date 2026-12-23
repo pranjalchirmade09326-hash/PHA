@@ -1,4 +1,4 @@
-"""Client for refer/fhir/fhir-server (FHIR R4 API on port 8000)."""
+"""Client for refer/fhir-server (FHIR R4 API + Terminology + Validator on port 8000)."""
 from __future__ import annotations
 
 from typing import Any
@@ -18,6 +18,8 @@ class FhirClient:
     def __init__(self, base_url: str | None = None) -> None:
         self.base_url = (base_url or settings.fhir_server_url).rstrip("/")
         self.fhir_prefix = f"{self.base_url}/api/fhir/v1"
+        self.terminology_prefix = f"{self.base_url}/api/v1/terminology"
+        self.validate_url = f"{self.base_url}/api/v1/validate/"
 
     def _headers(self, token: str | None = None) -> dict[str, str]:
         headers = dict(FHIR_HEADERS)
@@ -177,6 +179,49 @@ class FhirClient:
             raise
 
         return [res for _, res in created]
+
+    async def terminology_search(
+        self,
+        *,
+        q: str,
+        system: str | None = None,
+        token: str | None = None,
+    ) -> dict[str, Any] | None:
+        """GET /api/v1/terminology/search?q=...&system=..."""
+        params: dict[str, Any] = {"q": q}
+        if system:
+            params["system"] = system
+        try:
+            async with httpx.AsyncClient(timeout=settings.http_timeout_seconds) as client:
+                resp = await client.get(
+                    f"{self.terminology_prefix}/search",
+                    params=params,
+                    headers=self._headers(token),
+                )
+                if resp.status_code == 200:
+                    return resp.json()
+        except Exception:
+            return None
+        return None
+
+    async def validate_resource(
+        self,
+        resource: dict[str, Any],
+        token: str | None = None,
+    ) -> dict[str, Any] | None:
+        """POST /api/v1/validate/ -> OperationOutcome."""
+        try:
+            async with httpx.AsyncClient(timeout=settings.http_timeout_seconds) as client:
+                resp = await client.post(
+                    self.validate_url,
+                    headers=self._headers(token),
+                    json=resource,
+                )
+                if resp.status_code in (200, 422):
+                    return resp.json()
+        except Exception:
+            return None
+        return None
 
 
 fhir_client = FhirClient()

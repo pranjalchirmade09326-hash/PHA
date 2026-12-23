@@ -1,6 +1,7 @@
 """PHA BFF FastAPI entrypoint."""
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -9,12 +10,21 @@ from app.clients.filenest_client import filenest_client
 from app.clients.hms_client import hms_client
 from app.clients.iam_client import iam_client
 from app.config import settings
+from app.db import init_db
 from app.routers import v1_router
 
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    await init_db()
+    yield
+
+
 app = FastAPI(
-    title="PHA Backend (BFF)",
+    title="PHA Backend",
     version="0.1.0",
-    description="Personal Health Assistant BFF orchestrating refer/bezs-iam, refer/fhir, refer/bezs-filenest, and refer/bezs-hms.",
+    description="Personal Health Assistant backend orchestrating refer/bezs-iam, refer/fhir-server, refer/bezs-filenest, and refer/bezs-hms.",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -26,6 +36,17 @@ app.add_middleware(
 )
 
 app.include_router(v1_router)
+
+
+@app.get("/")
+async def root() -> dict:
+    return {
+        "service": "PHA Backend",
+        "status": "ok",
+        "docs": "/docs",
+        "health": "/health",
+        "api_prefix": "/v1",
+    }
 
 
 @app.get("/health")

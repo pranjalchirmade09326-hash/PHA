@@ -35,7 +35,59 @@ class HealthRecordsState {
 class HealthRecordsNotifier extends Notifier<HealthRecordsState> {
   @override
   HealthRecordsState build() {
+    Future.microtask(fetchFromBackend);
     return HealthRecordsState(records: _seedRecords());
+  }
+
+  Future<void> fetchFromBackend() async {
+    final pid = PhaApiClient.instance.patientId;
+    final query = pid != null ? '?patient_id=$pid' : '';
+    final res = await PhaApiClient.instance.getJson('/v1/records$query');
+    if (res == null || res['records'] is! List) return;
+    final remoteList = (res['records'] as List).whereType<Map<String, dynamic>>();
+    final existingIds = state.records.map((r) => r.id).toSet();
+    final fetched = <HealthRecord>[];
+    for (final m in remoteList) {
+      final id = (m['id'] as String?) ?? '';
+      if (id.isEmpty || existingIds.contains(id)) continue;
+      final itemsRaw = (m['items'] as List?) ?? const [];
+      final parsedItems = itemsRaw.whereType<Map<String, dynamic>>().map((item) {
+        final flagStr = (item['flag'] as String?) ?? 'Normal';
+        final flag = switch (flagStr.toLowerCase()) {
+          'high' => BiomarkerFlag.high,
+          'low' => BiomarkerFlag.low,
+          _ => BiomarkerFlag.normal,
+        };
+        return ExtractedBiomarker(
+          id: (item['id'] as String?) ?? 'item',
+          name: (item['name'] as String?) ?? 'Item',
+          code: (item['code'] as String?) ?? '0000-0',
+          codeSystem: (item['codeSystem'] as String?) ?? 'LOINC',
+          value: (item['value'] as String?) ?? '',
+          unit: (item['unit'] as String?) ?? '',
+          referenceRange: (item['referenceRange'] as String?) ?? '',
+          flag: flag,
+        );
+      }).toList();
+      fetched.add(
+        HealthRecord(
+          id: id,
+          title: (m['title'] as String?) ?? 'Health Record',
+          category: HealthRecordCategory.labReports,
+          reportDate: (m['reportDate'] as String?) ?? '2026-12-14',
+          facilityName: (m['facilityName'] as String?) ?? 'PHA Vault',
+          primaryResource: FhirResourceType.diagnosticReport,
+          fhirSummaryBadge: 'DiagnosticReport · ${parsedItems.length} Items',
+          status: RecordIngestionStatus.savedToFhir,
+          sourceLabel: (m['sourceLabel'] as String?) ?? 'PHA Backend',
+          fileName: m['fileName'] as String?,
+          items: parsedItems,
+        ),
+      );
+    }
+    if (fetched.isNotEmpty) {
+      state = state.copyWith(records: [...fetched, ...state.records]);
+    }
   }
 
   void setCategory(HealthRecordCategory category) {
