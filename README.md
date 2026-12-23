@@ -10,12 +10,11 @@ Full-stack Personal Health Assistant platform built with a **Flutter** client (`
 PHA/
 ├── app/                   # Flutter application (iOS / Android / Web / Desktop)
 ├── server/                # FastAPI PHA Backend (:8080) + SQLAlchemy (Postgres/SQLite)
+├── agent-orchestrator/    # Placeholder for AI Agent Orchestrator (team-owned)
+├── kestra/                # Placeholder for Kestra Data Pipelines (team-owned)
 ├── pha-backend-analysis/  # Architecture, FHIR gap analysis, and data contracts
-├── refer/                 # Cloned reference services (gitignored; run via Docker/local)
-│   ├── fhir-server/       # FHIR R4 REST API + Terminology + Validator (:8000)
-│   ├── bezs-iam/          # BetterAuth OAuth 2.1 / OIDC / JWKS (:5001)
-│   ├── bezs-filenest/     # Object storage & AV-scanning file service (:8003)
-│   └── bezs-hms/          # Clinician & hospital telemedicine portal (:4000)
+├── scripts/               # Setup helper scripts (setup-refer.ps1)
+├── refer/                 # External reference repos (cloned locally via setup-refer.ps1)
 ├── docker-compose.yml     # Orchestrates pha-server, pha-db, fhir-server, fhir-db, fhir-redis
 └── .gitignore
 ```
@@ -36,41 +35,57 @@ PHA Backend (server/ :8080)  ◄──► PostgreSQL (pha-db :5438)
    └──► HMS Portal (refer/bezs-hms :4000)
 ```
 
-- **Strict Layering:** The Flutter app communicates only with `server/` (`/v1/*`), never directly with `fhir-server`.
-- **Resilient Local Mode:** Every client in `server/` and `app/` falls back cleanly when optional upstream services are offline.
-
 ---
 
-## Quick Start
+## Useful Commands
 
-### 1. Start Backend + FHIR Stack (Docker)
-
+### 1. Setup Reference Repos (`refer/`)
 ```powershell
-docker compose up -d --build
+.\scripts\setup-refer.ps1
 ```
 
-- **PHA Backend API Docs:** http://localhost:8080/docs
+### 2. Docker Stack (Backend + Postgres + FHIR Server)
+```powershell
+# Build & start core stack (pha-server, pha-db, fhir-server, fhir-db, fhir-redis)
+docker compose up -d --build
+
+# Start optional full profile (adds bezs-iam, filenest-backend, bezs-hms)
+docker compose --profile full up -d --build
+
+# Check running containers & logs
+docker compose ps
+docker compose logs -f pha-server
+docker compose logs -f fhir-server
+
+# Stop stack (add -v to reset Postgres volumes)
+docker compose down
+```
+- **PHA Backend Docs:** http://localhost:8080/docs
 - **PHA Health Check:** http://localhost:8080/health
-- **FHIR R4 Server Docs:** http://localhost:8000/docs
+- **FHIR R4 Docs:** http://localhost:8000/docs
 
-### 2. Run Backend Tests Locally
-
+### 3. Backend Local Dev & Tests (`server/`)
 ```powershell
 cd server
 uv sync
 uv run pytest -v
+uv run uvicorn app.main:app --reload --port 8080
 ```
 
-### 3. Run Flutter App
-
+### 4. Flutter App (`app/`)
 ```powershell
 cd app
 flutter pub get
+flutter analyze --no-pub
+flutter test
+
+# Run in Chrome (Web)
 flutter run -d chrome
-```
 
-To point the Flutter app at a custom backend URL:
-
-```powershell
+# Run on Android Emulator (points to host localhost:8080)
 flutter run --dart-define=PHA_API_URL=http://10.0.2.2:8080
+
+# Build Release APK
+flutter build apk --release
+# Output: app/build/app/outputs/flutter-apk/app-release.apk
 ```
