@@ -69,15 +69,17 @@ class PhaTheme {
       scaffoldBackgroundColor: PhaColors.background,
     );
 
-    final scale = elderMode ? 1.15 : 1.0;
-
     return base.copyWith(
-      textTheme: base.textTheme
-          .apply(
-            bodyColor: PhaColors.textPrimary,
-            displayColor: PhaColors.textPrimary,
-            fontSizeFactor: scale,
-          )
+      textTheme: (elderMode
+              ? Typography.material2021().black.apply(
+                    bodyColor: PhaColors.textPrimary,
+                    displayColor: PhaColors.textPrimary,
+                    fontSizeFactor: 1.15,
+                  )
+              : base.textTheme.apply(
+                  bodyColor: PhaColors.textPrimary,
+                  displayColor: PhaColors.textPrimary,
+                ))
           .copyWith(
             titleLarge: const TextStyle(
               fontWeight: FontWeight.w700,

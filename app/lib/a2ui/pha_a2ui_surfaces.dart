@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:a2ui_core/a2ui_core.dart';
 import 'package:a2ui_flutter/a2ui_flutter.dart';
 import 'package:a2ui_flutter/basic_catalog.dart';
@@ -159,7 +160,19 @@ class _PhaA2uiSurfaceWidgetState extends State<PhaA2uiSurfaceWidget> {
   @override
   void didUpdateWidget(covariant PhaA2uiSurfaceWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.messages != oldWidget.messages) {
+    if (jsonEncode(widget.messages) != jsonEncode(oldWidget.messages)) {
+      _processor.dispose();
+      _processor = MessageProcessor<ComponentImplementation>(
+        catalogs: [basicCatalog()],
+      );
+      _processor.model.onSurfaceCreated.subscribe((createdSurface) {
+        if (mounted) {
+          setState(() => _surfaceModel = createdSurface);
+        }
+      });
+      _processor.model.onAction.subscribe((action) {
+        widget.onAction(action.name);
+      });
       _feedMessages(widget.messages);
     }
   }
